@@ -1,0 +1,111 @@
+Block	Section	Destination	Source context
+001	4. Install the necessary system software	commands.sh	Assuming Homebrew is installed:
+002	4. Install the necessary system software	commands.sh	On Apple Silicon, verify that native ARM versions are being used:
+003	4. Install the necessary system software	reference/non_code.txt	Expected architecture and Homebrew prefix:
+004	4. Install the necessary system software	commands.sh	Ubuntu Linux or AWS EC2
+005	4. Install the necessary system software	commands.sh	Verify installations
+006	5. Create a Python project using uv	commands.sh	5. Create a Python project using uv
+007	5. Create a Python project using uv	commands.sh	Verify the environment:
+008	5. Create a Python project using uv	commands.sh	Install project dependencies
+009	5. Create a Python project using uv	commands.sh	Add deep learning as an optional dependency group:
+010	5. Create a Python project using uv	commands.sh	Install development and testing packages:
+011	5. Create a Python project using uv	commands.sh	Synchronize the environment:
+012	5. Create a Python project using uv	commands.sh	To include the deep learning dependencies:
+013	6. Project directory structure	reference/non_code.txt	6. Project directory structure
+014	6. Project directory structure	commands.sh	Create the directories:
+015	7. Amazon Reviews dataset	reference/non_code.txt	The original Amazon Customer Reviews dataset contains more than 130 million reviews across numerous product categories. Its historical distribution consisted of compressed, tab-separated files, such as:
+016	7. Amazon Reviews dataset	reference/non_code.txt	The historical S3 location was:
+017	8. Configure AWS access	commands.sh	For local development:
+018	8. Configure AWS access	commands.sh	Verify authentication:
+019	8. Configure AWS access	commands.sh	Set the data location:
+020	8. Configure AWS access	commands.sh	Inspect the dataset:
+021	8. Configure AWS access	commands.sh	Download one product category for initial development:
+022	8. Configure AWS access	commands.sh	Inspect the first five lines without decompressing the entire file to disk:
+023	8. Configure AWS access	scripts/download_data.sh	Create scripts/download_data.sh:
+024	8. Configure AWS access	commands.sh	Make it executable:
+025	8. Configure AWS access	commands.sh	Run it only if sufficient local disk space is available:
+026	10. Convert raw data into Parquet	src/amazon_review_sentiment/ingest.py	Create src/amazon_review_sentiment/ingest.py:
+027	10. Convert raw data into Parquet	commands.sh	Execute locally:
+028	10. Convert raw data into Parquet	commands.sh	Alternatively, read directly from S3:
+029	10. Convert raw data into Parquet	reference/non_code.txt	The resulting structure will look like:
+030	12. Create the EDA module	src/amazon_review_sentiment/eda.py	Create src/amazon_review_sentiment/eda.py:
+031	12. Create the EDA module	src/amazon_review_sentiment/eda.py	Append:
+032	12. Create the EDA module	src/amazon_review_sentiment/eda.py	A useful statistical experiment is to compare exact and approximate distinct counts for different product categories:
+033	12. Create the EDA module	src/amazon_review_sentiment/eda.py	12.3 Missing values and data quality
+034	12. Create the EDA module	src/amazon_review_sentiment/eda.py	12.4 Distribution of star ratings
+035	12. Create the EDA module	src/amazon_review_sentiment/eda.py	12.5 Rating distribution by product category
+036	12. Create the EDA module	src/amazon_review_sentiment/eda.py	For massive datasets, approximate quantiles are often preferable to exact quantiles.
+037	12. Create the EDA module	src/amazon_review_sentiment/eda.py	12.7 Temporal analysis
+038	12. Create the EDA module	src/amazon_review_sentiment/eda.py	12.8 Verified purchase and Vine program
+039	12. Create the EDA module	src/amazon_review_sentiment/eda.py	12.9 Review helpfulness
+040	12. Create the EDA module	commands.sh	Run the EDA:
+041	13. Lazy analysis using Polars	examples/polars_eda.py	An alternative to SQL-based EDA is the Polars lazy API.
+042	15. Define the preprocessing functions	src/amazon_review_sentiment/preprocess.py	Create src/amazon_review_sentiment/preprocess.py:
+043	15. Define the preprocessing functions	reference/non_code.txt	For example:
+044	17. Sample large datasets using hashing	examples/hash_sampling.sql	For example:
+045	17. Sample large datasets using hashing	examples/customer_split.sql	Hashing the customer identifier instead of the review identifier allows entire customers to be assigned to the same partition:
+046	17. Sample large datasets using hashing	src/amazon_review_sentiment/sample.py	Create src/amazon_review_sentiment/sample.py:
+047	21. Classical model training script	src/amazon_review_sentiment/train.py	Create src/amazon_review_sentiment/train.py:
+048	21. Classical model training script	commands.sh	Run:
+049	21. Classical model training script	commands.sh	Launch MLflow:
+050	22. Feature hashing and online learning for massive datasets	src/amazon_review_sentiment/train_online.py	Create src/amazon_review_sentiment/train_online.py:
+051	22. Feature hashing and online learning for massive datasets	commands.sh	Run:
+052	23. Fine-tuning DistilBERT	src/amazon_review_sentiment/train_transformer.py	Create src/amazon_review_sentiment/train_transformer.py:
+053	23. Fine-tuning DistilBERT	commands.sh	Run:
+054	23. Fine-tuning DistilBERT	commands.sh	Check GPU availability
+055	25. Final test-set evaluation	src/amazon_review_sentiment/evaluate.py	Create src/amazon_review_sentiment/evaluate.py:
+056	25. Final test-set evaluation	commands.sh	Example:
+057	29. Unit tests	tests/unit/test_preprocess.py	Create tests/unit/test_preprocess.py:
+058	30. Model unit tests	tests/unit/test_model.py	Create tests/unit/test_model.py:
+059	31. Data ingestion integration test	tests/integration/test_ingestion.py	Create tests/integration/test_ingestion.py:
+060	32. Model training and serialization integration test	tests/integration/test_training.py	Create tests/integration/test_training.py:
+061	33. Mock AWS S3 integration test	tests/integration/test_s3.py	Create tests/integration/test_s3.py:
+062	34. Run tests and code quality checks	commands.sh	Run all tests:
+063	34. Run tests and code quality checks	commands.sh	Run only unit tests:
+064	34. Run tests and code quality checks	commands.sh	Run only integration tests:
+065	34. Run tests and code quality checks	commands.sh	Generate a coverage report:
+066	34. Run tests and code quality checks	commands.sh	Check formatting and linting:
+067	34. Run tests and code quality checks	commands.sh	Automatically fix supported linting issues and format the code:
+068	35. Configuration file	configs/config.yaml	Instead of hardcoding all hyperparameters, create configs/config.yaml:
+069	35. Configuration file	examples/read_config.py	Read the configuration:
+070	36. Pipeline execution script	scripts/run_pipeline.sh	Create scripts/run_pipeline.sh:
+071	36. Pipeline execution script	commands.sh	Execute:
+072	37. Create a Makefile	Makefile	A Makefile provides a standardized interface for running project components.
+073	37. Create a Makefile	commands.sh	Now the entire project can be operated using commands such as:
+074	39. Create .gitignore	.gitignore	Massive datasets, trained models, virtual environments, and AWS credentials should not be committed to GitHub.
+075	40. Initialize Git	commands.sh	40. Initialize Git
+076	40. Initialize Git	commands.sh	Configure Git if necessary:
+077	40. Initialize Git	commands.sh	Inspect files:
+078	40. Initialize Git	commands.sh	Create the first commit:
+079	41. Create the GitHub repository	commands.sh	Authenticate using GitHub CLI:
+080	41. Create the GitHub repository	commands.sh	Create a private GitHub repository and push the local project:
+081	41. Create the GitHub repository	commands.sh	Verify the remote:
+082	41. Create the GitHub repository	commands.sh	Open the repository:
+083	42. Feature branch development workflow	commands.sh	For example, to add the transformer model:
+084	42. Feature branch development workflow	commands.sh	After implementing the model:
+085	42. Feature branch development workflow	commands.sh	Create a pull request:
+086	42. Feature branch development workflow	commands.sh	After review and successful CI checks:
+087	42. Feature branch development workflow	commands.sh	Create a versioned release:
+088	43. Automated testing workflow	.github/workflows/ci.yml	Create .github/workflows/ci.yml:
+089	43. Automated testing workflow	commands.sh	Before pushing:
+090	43. Automated testing workflow	commands.sh	Check GitHub Actions execution:
+091	44. Create a command-line prediction application	src/amazon_review_sentiment/predict.py	Create src/amazon_review_sentiment/predict.py:
+092	44. Create a command-line prediction application	commands.sh	Run:
+093	44. Create a command-line prediction application	reference/non_code.txt	Illustrative output:
+094	45. Optional FastAPI deployment	commands.sh	Install the additional dependencies:
+095	45. Optional FastAPI deployment	src/amazon_review_sentiment/api.py	Create src/amazon_review_sentiment/api.py:
+096	45. Optional FastAPI deployment	commands.sh	Launch the application:
+097	45. Optional FastAPI deployment	commands.sh	Test the API:
+098	47. Run the project on EC2	commands.sh	Connect to the instance:
+099	47. Run the project on EC2	commands.sh	Clone the repository after configuring GitHub authentication:
+100	47. Run the project on EC2	commands.sh	Create the environment:
+101	47. Run the project on EC2	commands.sh	Run the pipeline:
+102	47. Run the project on EC2	commands.sh	For long-running processes, use tmux:
+103	47. Run the project on EC2	commands.sh	Then:
+104	47. Run the project on EC2	commands.sh	Reconnect later:
+105	47. Run the project on EC2	commands.sh	Upload model artifacts to S3:
+106	48. Monitoring computational resources	commands.sh	Linux
+107	48. Monitoring computational resources	commands.sh	Measure peak memory and execution time:
+108	48. Monitoring computational resources	commands.sh	macOS
+109	48. Monitoring computational resources	commands.sh	Measure execution time and resource usage:
+110	49. Experimental design	examples/sample_sizes.py	Train each model on progressively larger samples:

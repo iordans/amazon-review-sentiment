@@ -1,0 +1,2385 @@
+===== Block 001 | 4. Install the necessary system software | Assuming Homebrew is installed: =====
+brew install uv git gh awscli
+
+===== Block 002 | 4. Install the necessary system software | On Apple Silicon, verify that native ARM versions are being used: =====
+arch
+brew --prefix
+which uv
+file "$(which uv)"
+
+===== Block 003 | 4. Install the necessary system software | Expected architecture and Homebrew prefix: =====
+arm64
+/opt/homebrew
+
+===== Block 004 | 4. Install the necessary system software | Ubuntu Linux or AWS EC2 =====
+sudo apt update
+sudo apt install -y git curl unzip gh
+
+curl -LsSf https://astral.sh/uv/install.sh | sh
+
+source "$HOME/.local/bin/env"
+
+===== Block 005 | 4. Install the necessary system software | Verify installations =====
+uv --version
+git --version
+aws --version
+gh --version
+
+===== Block 006 | 5. Create a Python project using uv | 5. Create a Python project using uv =====
+mkdir amazon-review-sentiment
+cd amazon-review-sentiment
+
+uv init --package --python 3.12
+
+uv python install 3.12
+uv python pin 3.12
+
+uv venv --python 3.12
+
+source .venv/bin/activate
+
+===== Block 007 | 5. Create a Python project using uv | Verify the environment: =====
+uv run python -c "
+import sys
+import platform
+
+print(sys.executable)
+print(sys.version)
+print(platform.machine())
+"
+
+===== Block 008 | 5. Create a Python project using uv | Install project dependencies =====
+uv add \
+    numpy \
+    pandas \
+    polars \
+    pyarrow \
+    duckdb \
+    boto3 \
+    scikit-learn \
+    scipy \
+    matplotlib \
+    seaborn \
+    lightgbm \
+    joblib \
+    mlflow \
+    pyyaml
+
+===== Block 009 | 5. Create a Python project using uv | Add deep learning as an optional dependency group: =====
+uv add --optional deep-learning \
+    torch \
+    transformers \
+    datasets \
+    accelerate
+
+===== Block 010 | 5. Create a Python project using uv | Install development and testing packages: =====
+uv add --dev \
+    pytest \
+    pytest-cov \
+    ruff \
+    moto \
+    jupyterlab \
+    ipykernel
+
+===== Block 011 | 5. Create a Python project using uv | Synchronize the environment: =====
+uv sync
+
+===== Block 012 | 5. Create a Python project using uv | To include the deep learning dependencies: =====
+uv sync --extra deep-learning
+
+===== Block 013 | 6. Project directory structure | 6. Project directory structure =====
+amazon-review-sentiment/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── configs/
+│   └── config.yaml
+│
+├── data/
+│   ├── raw/
+│   ├── processed/
+│   └── samples/
+│
+├── notebooks/
+│   ├── 01_data_quality.ipynb
+│   ├── 02_eda.ipynb
+│   ├── 03_statistical_models.ipynb
+│   └── 04_transformer_models.ipynb
+│
+├── src/
+│   └── amazon_review_sentiment/
+│       ├── __init__.py
+│       ├── ingest.py
+│       ├── preprocess.py
+│       ├── eda.py
+│       ├── sample.py
+│       ├── train.py
+│       ├── train_transformer.py
+│       ├── evaluate.py
+│       └── predict.py
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── fixtures/
+│
+├── scripts/
+│   ├── download_data.sh
+│   └── run_pipeline.sh
+│
+├── reports/
+│   └── figures/
+├── models/
+├── .gitignore
+├── .python-version
+├── Makefile
+├── pyproject.toml
+├── uv.lock
+└── README.md
+
+===== Block 014 | 6. Project directory structure | Create the directories: =====
+mkdir -p \
+    .github/workflows \
+    configs \
+    data/{raw,processed,samples} \
+    notebooks \
+    tests/{unit,integration,fixtures} \
+    scripts \
+    reports/figures \
+    models
+
+===== Block 015 | 7. Amazon Reviews dataset | The original Amazon Customer Reviews dataset contains more than 130 million reviews across numerous product categories. Its historical distribution consisted of compressed, tab-separated files, such as: =====
+amazon_reviews_us_Books_v1_00.tsv.gz
+amazon_reviews_us_Electronics_v1_00.tsv.gz
+amazon_reviews_us_Digital_Music_Purchase_v1_00.tsv.gz
+amazon_reviews_us_Video_Games_v1_00.tsv.gz
+
+===== Block 016 | 7. Amazon Reviews dataset | The historical S3 location was: =====
+s3://amazon-reviews-pds/tsv/
+
+===== Block 017 | 8. Configure AWS access | For local development: =====
+aws configure sso
+aws sso login --profile reviews-dev
+
+export AWS_PROFILE=reviews-dev
+export AWS_REGION=us-east-1
+
+===== Block 018 | 8. Configure AWS access | Verify authentication: =====
+aws sts get-caller-identity
+
+===== Block 019 | 8. Configure AWS access | Set the data location: =====
+export REVIEWS_S3_URI="s3://YOUR-BUCKET/amazon-reviews/tsv/"
+
+===== Block 020 | 8. Configure AWS access | Inspect the dataset: =====
+aws s3 ls "$REVIEWS_S3_URI" \
+    --recursive \
+    --human-readable \
+    --summarize
+
+===== Block 021 | 8. Configure AWS access | Download one product category for initial development: =====
+aws s3 cp \
+    "${REVIEWS_S3_URI}amazon_reviews_us_Electronics_v1_00.tsv.gz" \
+    data/raw/
+
+===== Block 022 | 8. Configure AWS access | Inspect the first five lines without decompressing the entire file to disk: =====
+gzip -dc data/raw/amazon_reviews_us_Electronics_v1_00.tsv.gz \
+    | head -n 5
+
+===== Block 023 | 8. Configure AWS access | Create scripts/download_data.sh: =====
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+: "${REVIEWS_S3_URI:?Set REVIEWS_S3_URI first}"
+
+mkdir -p data/raw
+
+aws s3 sync "$REVIEWS_S3_URI" data/raw/ \
+    --exclude "*" \
+    --include "*.tsv.gz" \
+    --only-show-errors
+
+===== Block 024 | 8. Configure AWS access | Make it executable: =====
+chmod +x scripts/download_data.sh
+
+===== Block 025 | 8. Configure AWS access | Run it only if sufficient local disk space is available: =====
+./scripts/download_data.sh
+
+===== Block 026 | 10. Convert raw data into Parquet | Create src/amazon_review_sentiment/ingest.py: =====
+import argparse
+from pathlib import Path
+
+import duckdb
+
+
+def ingest(source: str, output: str) -> None:
+
+    Path(output).parent.mkdir(
+        parents=True, exist_ok=True
+    )
+
+    con = duckdb.connect()
+
+    con.execute("SET memory_limit = '4GB'")
+    con.execute("SET threads = 4")
+    con.execute("SET temp_directory = 'data/tmp'")
+
+    if source.startswith("s3://"):
+        con.execute("INSTALL httpfs")
+        con.execute("LOAD httpfs")
+
+        con.execute("INSTALL aws")
+        con.execute("LOAD aws")
+
+        con.execute("""
+            CREATE SECRET aws_credentials (
+                TYPE s3,
+                PROVIDER credential_chain
+            )
+        """)
+
+    con.read_csv(
+        source,
+        delimiter="\t",
+        header=True,
+        all_varchar=True,
+        union_by_name=True,
+        quote="",
+    ).create_view("raw_reviews")
+
+    con.execute("""
+        CREATE VIEW cleaned_reviews AS
+        SELECT
+            marketplace,
+            customer_id,
+            review_id,
+            product_id,
+            product_parent,
+            product_title,
+            product_category,
+            TRY_CAST(star_rating AS INTEGER)
+                AS star_rating,
+            TRY_CAST(helpful_votes AS BIGINT)
+                AS helpful_votes,
+            TRY_CAST(total_votes AS BIGINT)
+                AS total_votes,
+            vine,
+            verified_purchase,
+            review_headline,
+            review_body,
+            TRY_CAST(review_date AS DATE)
+                AS review_date
+        FROM raw_reviews
+    """)
+
+    con.table("cleaned_reviews").write_parquet(
+        output,
+        compression="zstd",
+        partition_by=["product_category"],
+    )
+
+    con.close()
+
+
+if __name__ == "__main__":
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--source",
+        default="data/raw/*.tsv.gz",
+    )
+
+    parser.add_argument(
+        "--output",
+        default="data/processed/reviews",
+    )
+
+    args = parser.parse_args()
+
+    ingest(args.source, args.output)
+
+===== Block 027 | 10. Convert raw data into Parquet | Execute locally: =====
+uv run python -m amazon_review_sentiment.ingest
+
+===== Block 028 | 10. Convert raw data into Parquet | Alternatively, read directly from S3: =====
+uv run python -m amazon_review_sentiment.ingest \
+    --source "${REVIEWS_S3_URI}*.tsv.gz" \
+    --output data/processed/reviews
+
+===== Block 029 | 10. Convert raw data into Parquet | The resulting structure will look like: =====
+data/processed/reviews/
+├── product_category=Books/
+│   └── data_0.parquet
+├── product_category=Electronics/
+│   └── data_0.parquet
+└── product_category=Video_Games/
+    └── data_0.parquet
+
+===== Block 030 | 12. Create the EDA module | Create src/amazon_review_sentiment/eda.py: =====
+from pathlib import Path
+
+import duckdb
+import matplotlib.pyplot as plt
+
+
+REPORT_DIR = Path("reports")
+FIGURE_DIR = REPORT_DIR / "figures"
+
+FIGURE_DIR.mkdir(parents=True, exist_ok=True)
+
+con = duckdb.connect()
+
+con.execute("SET memory_limit = '4GB'")
+con.execute("SET threads = 4")
+
+con.execute("""
+    CREATE VIEW reviews AS
+    SELECT *
+    FROM read_parquet(
+        'data/processed/reviews/**/*.parquet',
+        hive_partitioning=true
+    )
+""")
+
+
+def query(sql):
+    return con.execute(sql).df()
+
+
+def save_table(name, sql):
+
+    df = query(sql)
+
+    df.to_csv(
+        REPORT_DIR / f"{name}.csv",
+        index=False
+    )
+
+    print(f"\n{name}\n", df.head(20))
+
+    return df
+
+===== Block 031 | 12. Create the EDA module | Append: =====
+summary = save_table(
+    "dataset_summary",
+    """
+    SELECT
+        COUNT(*) AS n_reviews,
+        APPROX_COUNT_DISTINCT(review_id)
+            AS n_unique_reviews,
+        APPROX_COUNT_DISTINCT(customer_id)
+            AS n_customers,
+        APPROX_COUNT_DISTINCT(product_id)
+            AS n_products,
+        APPROX_COUNT_DISTINCT(product_parent)
+            AS n_product_families,
+        COUNT(DISTINCT product_category)
+            AS n_categories,
+        MIN(review_date) AS first_date,
+        MAX(review_date) AS last_date
+    FROM reviews
+    """
+)
+
+===== Block 032 | 12. Create the EDA module | A useful statistical experiment is to compare exact and approximate distinct counts for different product categories: =====
+cardinality = save_table(
+    "cardinality_comparison",
+    """
+    SELECT
+        product_category,
+        COUNT(DISTINCT customer_id) AS exact_count,
+        APPROX_COUNT_DISTINCT(customer_id)
+            AS approximate_count
+    FROM reviews
+    GROUP BY product_category
+    """
+)
+
+cardinality["relative_error"] = (
+    cardinality["approximate_count"]
+    - cardinality["exact_count"]
+) / cardinality["exact_count"]
+
+===== Block 033 | 12. Create the EDA module | 12.3 Missing values and data quality =====
+quality = save_table(
+    "data_quality",
+    """
+    SELECT
+        COUNT(*) AS n,
+        COUNT(*) FILTER (
+            WHERE review_id IS NULL
+        ) AS missing_id,
+        COUNT(*) FILTER (
+            WHERE review_body IS NULL
+               OR TRIM(review_body) = ''
+        ) AS missing_body,
+        COUNT(*) FILTER (
+            WHERE star_rating IS NULL
+               OR star_rating NOT BETWEEN 1 AND 5
+        ) AS invalid_rating,
+        COUNT(*) FILTER (
+            WHERE helpful_votes > total_votes
+               OR helpful_votes < 0
+               OR total_votes < 0
+        ) AS invalid_votes,
+        COUNT(*) FILTER (
+            WHERE review_date IS NULL
+        ) AS missing_date
+    FROM reviews
+    """
+)
+
+===== Block 034 | 12. Create the EDA module | 12.4 Distribution of star ratings =====
+ratings = save_table(
+    "rating_distribution",
+    """
+    SELECT
+        star_rating,
+        COUNT(*) AS n
+    FROM reviews
+    WHERE star_rating BETWEEN 1 AND 5
+    GROUP BY star_rating
+    ORDER BY star_rating
+    """
+)
+
+ratings["proportion"] = (
+    ratings["n"] / ratings["n"].sum()
+)
+
+plt.bar(
+    ratings["star_rating"],
+    ratings["proportion"]
+)
+
+plt.xlabel("Star rating")
+plt.ylabel("Proportion")
+plt.title("Distribution of Amazon review ratings")
+plt.xticks(range(1, 6))
+plt.tight_layout()
+
+plt.savefig(
+    FIGURE_DIR / "rating_distribution.png",
+    dpi=150
+)
+
+plt.close()
+
+===== Block 035 | 12. Create the EDA module | 12.5 Rating distribution by product category =====
+category_ratings = save_table(
+    "category_ratings",
+    """
+    SELECT
+        product_category,
+        COUNT(*) AS n_reviews,
+        AVG(star_rating) AS mean_rating,
+        STDDEV(star_rating) AS sd_rating,
+        AVG(
+            CASE WHEN star_rating <= 2
+            THEN 1.0 ELSE 0.0 END
+        ) AS negative_rate,
+        AVG(
+            CASE WHEN star_rating = 3
+            THEN 1.0 ELSE 0.0 END
+        ) AS neutral_rate
+    FROM reviews
+    WHERE star_rating BETWEEN 1 AND 5
+    GROUP BY product_category
+    ORDER BY n_reviews DESC
+    """
+)
+
+===== Block 036 | 12. Create the EDA module | For massive datasets, approximate quantiles are often preferable to exact quantiles. =====
+lengths = save_table(
+    "review_lengths",
+    """
+    SELECT
+        star_rating,
+        AVG(LENGTH(review_body)) AS mean_length,
+        APPROX_QUANTILE(
+            LENGTH(review_body), 0.25
+        ) AS q25,
+        APPROX_QUANTILE(
+            LENGTH(review_body), 0.50
+        ) AS median_length,
+        APPROX_QUANTILE(
+            LENGTH(review_body), 0.75
+        ) AS q75,
+        APPROX_QUANTILE(
+            LENGTH(review_body), 0.95
+        ) AS q95
+    FROM reviews
+    WHERE review_body IS NOT NULL
+    GROUP BY star_rating
+    ORDER BY star_rating
+    """
+)
+
+===== Block 037 | 12. Create the EDA module | 12.7 Temporal analysis =====
+monthly = save_table(
+    "monthly_trends",
+    """
+    SELECT
+        DATE_TRUNC('month', review_date) AS month,
+        COUNT(*) AS n_reviews,
+        AVG(star_rating) AS mean_rating,
+        AVG(
+            CASE WHEN star_rating <= 2
+            THEN 1.0 ELSE 0.0 END
+        ) AS negative_rate
+    FROM reviews
+    WHERE review_date IS NOT NULL
+      AND star_rating BETWEEN 1 AND 5
+    GROUP BY month
+    ORDER BY month
+    """
+)
+
+plt.plot(
+    monthly["month"],
+    monthly["mean_rating"]
+)
+
+plt.xlabel("Month")
+plt.ylabel("Average rating")
+plt.title("Temporal changes in average rating")
+plt.tight_layout()
+
+plt.savefig(
+    FIGURE_DIR / "monthly_ratings.png",
+    dpi=150
+)
+
+plt.close()
+
+===== Block 038 | 12. Create the EDA module | 12.8 Verified purchase and Vine program =====
+save_table(
+    "purchase_vine_analysis",
+    """
+    SELECT
+        verified_purchase,
+        vine,
+        COUNT(*) AS n_reviews,
+        AVG(star_rating) AS mean_rating,
+        AVG(
+            CASE WHEN star_rating <= 2
+            THEN 1.0 ELSE 0.0 END
+        ) AS negative_rate
+    FROM reviews
+    WHERE star_rating BETWEEN 1 AND 5
+    GROUP BY verified_purchase, vine
+    ORDER BY n_reviews DESC
+    """
+)
+
+===== Block 039 | 12. Create the EDA module | 12.9 Review helpfulness =====
+save_table(
+    "review_helpfulness",
+    """
+    SELECT
+        star_rating,
+        COUNT(*) AS n_reviews,
+        AVG(
+            helpful_votes::DOUBLE / total_votes
+        ) AS mean_helpful_ratio,
+        SUM(helpful_votes)::DOUBLE /
+            SUM(total_votes) AS pooled_ratio
+    FROM reviews
+    WHERE total_votes > 0
+      AND helpful_votes BETWEEN 0 AND total_votes
+    GROUP BY star_rating
+    ORDER BY star_rating
+    """
+)
+
+===== Block 040 | 12. Create the EDA module | Run the EDA: =====
+uv run python -m amazon_review_sentiment.eda
+
+===== Block 041 | 13. Lazy analysis using Polars | An alternative to SQL-based EDA is the Polars lazy API. =====
+import polars as pl
+
+reviews = pl.scan_parquet(
+    "data/processed/reviews/**/*.parquet",
+    hive_partitioning=True
+)
+
+result = (
+    reviews
+    .filter(
+        pl.col("star_rating").is_between(1, 5)
+    )
+    .group_by("product_category")
+    .agg(
+        pl.len().alias("n_reviews"),
+        pl.col("star_rating")
+          .mean()
+          .alias("mean_rating"),
+        pl.col("customer_id")
+          .approx_n_unique()
+          .alias("n_customers"),
+    )
+    .sort("n_reviews", descending=True)
+    .collect(engine="streaming")
+)
+
+print(result)
+
+===== Block 042 | 15. Define the preprocessing functions | Create src/amazon_review_sentiment/preprocess.py: =====
+import html
+import re
+from numbers import Integral
+
+
+def rating_to_sentiment(rating: int) -> int:
+
+    if (
+        isinstance(rating, bool)
+        or not isinstance(rating, Integral)
+        or rating not in range(1, 6)
+    ):
+        raise ValueError("Rating must be 1 to 5")
+
+    if rating <= 2:
+        return 0
+
+    if rating == 3:
+        return 1
+
+    return 2
+
+
+def clean_text(text: str | None) -> str:
+
+    if text is None:
+        return ""
+
+    text = html.unescape(text)
+
+    text = re.sub(
+        r"<[^>]+>",
+        " ",
+        text
+    )
+
+    text = re.sub(
+        r"https?://\S+",
+        " URL ",
+        text
+    )
+
+    text = re.sub(r"\s+", " ", text)
+
+    return text.strip()
+
+
+def combine_text(
+    headline: str | None,
+    body: str | None
+) -> str:
+
+    return " ".join(
+        part for part in [
+            clean_text(headline),
+            clean_text(body)
+        ]
+        if part
+    )
+
+===== Block 043 | 15. Define the preprocessing functions | For example: =====
+"This product is not good!"
+
+===== Block 044 | 17. Sample large datasets using hashing | For example: =====
+SELECT *
+FROM reviews
+WHERE MD5_NUMBER_LOWER(review_id) % 10000 < 100
+
+===== Block 045 | 17. Sample large datasets using hashing | Hashing the customer identifier instead of the review identifier allows entire customers to be assigned to the same partition: =====
+CASE
+    WHEN MD5_NUMBER_LOWER(customer_id) % 100 < 80
+        THEN 'train'
+    WHEN MD5_NUMBER_LOWER(customer_id) % 100 < 90
+        THEN 'validation'
+    ELSE 'test'
+END
+
+===== Block 046 | 17. Sample large datasets using hashing | Create src/amazon_review_sentiment/sample.py: =====
+from pathlib import Path
+
+import duckdb
+
+
+Path("data/samples").mkdir(
+    parents=True, exist_ok=True
+)
+
+con = duckdb.connect()
+
+con.execute("SET memory_limit = '4GB'")
+
+con.execute("""
+    CREATE VIEW reviews AS
+    SELECT *
+    FROM read_parquet(
+        'data/processed/reviews/**/*.parquet',
+        hive_partitioning=true
+    )
+""")
+
+con.execute("""
+    COPY (
+        WITH sampled AS (
+            SELECT
+                review_id,
+                customer_id,
+                product_id,
+                product_category,
+                review_date,
+                COALESCE(review_headline, '')
+                    AS review_headline,
+                COALESCE(review_body, '')
+                    AS review_body,
+                CASE
+                    WHEN star_rating <= 2 THEN 0
+                    WHEN star_rating = 3 THEN 1
+                    ELSE 2
+                END AS label
+            FROM reviews
+            WHERE star_rating BETWEEN 1 AND 5
+              AND review_id IS NOT NULL
+              AND review_date IS NOT NULL
+              AND LENGTH(TRIM(
+                  COALESCE(review_body, '')
+              )) > 0
+              AND MD5_NUMBER_LOWER(review_id)
+                  % 10000 < 100
+        ),
+        deduplicated AS (
+            SELECT *
+            FROM sampled
+            QUALIFY ROW_NUMBER() OVER (
+                PARTITION BY review_id
+                ORDER BY review_date DESC,
+                         review_body,
+                         review_headline,
+                         customer_id,
+                         product_id,
+                         product_category,
+                         label
+            ) = 1
+        )
+        SELECT *,
+            CASE
+                WHEN review_date < DATE '2014-01-01'
+                    THEN 'train'
+                WHEN review_date < DATE '2015-01-01'
+                    THEN 'validation'
+                ELSE 'test'
+            END AS split
+        FROM deduplicated
+    )
+    TO 'data/samples/reviews.parquet'
+    (FORMAT PARQUET, COMPRESSION ZSTD)
+""")
+
+===== Block 047 | 21. Classical model training script | Create src/amazon_review_sentiment/train.py: =====
+from pathlib import Path
+
+import joblib
+import mlflow
+import mlflow.sklearn
+import pandas as pd
+
+from lightgbm import LGBMClassifier
+
+from sklearn.decomposition import TruncatedSVD
+from sklearn.dummy import DummyClassifier
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+
+from sklearn.metrics import (
+    accuracy_score,
+    balanced_accuracy_score,
+    f1_score,
+    classification_report,
+    log_loss,
+)
+
+from amazon_review_sentiment.preprocess import combine_text
+
+
+def make_vectorizer():
+
+    return TfidfVectorizer(
+        max_features=100_000,
+        ngram_range=(1, 2),
+        min_df=5,
+        max_df=0.98,
+        sublinear_tf=True,
+        dtype="float32",
+    )
+
+
+def build_models():
+
+    return {
+        "dummy": DummyClassifier(
+            strategy="most_frequent"
+        ),
+
+        "naive_bayes": Pipeline([
+            ("tfidf", make_vectorizer()),
+            ("classifier", MultinomialNB(
+                alpha=0.5
+            )),
+        ]),
+
+        "logistic_regression": Pipeline([
+            ("tfidf", make_vectorizer()),
+            ("classifier", LogisticRegression(
+                C=1.0,
+                max_iter=500,
+                class_weight="balanced",
+            )),
+        ]),
+
+        "lightgbm": Pipeline([
+            ("tfidf", make_vectorizer()),
+            ("svd", TruncatedSVD(
+                n_components=100,
+                random_state=42
+            )),
+            ("classifier", LGBMClassifier(
+                n_estimators=300,
+                learning_rate=0.05,
+                num_leaves=31,
+                class_weight="balanced",
+                random_state=42,
+                n_jobs=4,
+                verbosity=-1,
+            )),
+        ]),
+    }
+
+
+def compute_metrics(y_true, y_pred, probabilities):
+
+    return {
+        "accuracy": accuracy_score(
+            y_true, y_pred
+        ),
+        "balanced_accuracy": balanced_accuracy_score(
+            y_true, y_pred
+        ),
+        "macro_f1": f1_score(
+            y_true, y_pred,
+            average="macro",
+            zero_division=0,
+        ),
+        "weighted_f1": f1_score(
+            y_true, y_pred,
+            average="weighted",
+            zero_division=0,
+        ),
+        "log_loss": log_loss(
+            y_true,
+            probabilities,
+            labels=[0, 1, 2],
+        ),
+    }
+
+
+def train():
+
+    Path("models").mkdir(exist_ok=True)
+    Path("reports").mkdir(exist_ok=True)
+
+    df = pd.read_parquet(
+        "data/samples/reviews.parquet"
+    )
+
+    df["text"] = [
+        combine_text(h, b)
+        for h, b in zip(
+            df["review_headline"],
+            df["review_body"]
+        )
+    ]
+
+    train_df = df[df["split"] == "train"]
+    val_df = df[df["split"] == "validation"]
+
+    X_train = train_df["text"]
+    y_train = train_df["label"]
+
+    X_val = val_df["text"]
+    y_val = val_df["label"]
+
+    if set(y_train.unique()) != {0, 1, 2}:
+        raise ValueError("Missing training class")
+
+    if set(y_val.unique()) != {0, 1, 2}:
+        raise ValueError("Missing validation class")
+
+    mlflow.set_tracking_uri(
+        "sqlite:///mlflow.db"
+    )
+
+    mlflow.set_experiment(
+        "amazon-review-sentiment"
+    )
+
+    results = []
+
+    for name, model in build_models().items():
+
+        with mlflow.start_run(run_name=name):
+
+            model.fit(X_train, y_train)
+
+            predictions = model.predict(X_val)
+            probabilities = model.predict_proba(X_val)
+
+            metrics = compute_metrics(
+                y_val,
+                predictions,
+                probabilities
+            )
+
+            mlflow.log_param("model", name)
+            mlflow.log_param("n_train", len(y_train))
+            mlflow.log_param("n_validation", len(y_val))
+
+            mlflow.log_metrics(metrics)
+
+            model_path = f"models/{name}.joblib"
+
+            joblib.dump(model, model_path)
+
+            mlflow.log_artifact(
+                model_path,
+                artifact_path="model"
+            )
+
+            print(f"\nModel: {name}")
+
+            print(classification_report(
+                y_val,
+                predictions,
+                labels=[0, 1, 2],
+                target_names=[
+                    "Negative",
+                    "Neutral",
+                    "Positive"
+                ],
+                zero_division=0,
+            ))
+
+            results.append({
+                "model": name,
+                **metrics
+            })
+
+    results_df = pd.DataFrame(results)
+
+    results_df = results_df.sort_values(
+        "macro_f1",
+        ascending=False
+    )
+
+    results_df.to_csv(
+        "reports/model_comparison.csv",
+        index=False
+    )
+
+    print(results_df)
+
+
+if __name__ == "__main__":
+    train()
+
+===== Block 048 | 21. Classical model training script | Run: =====
+uv run python -m amazon_review_sentiment.train
+
+===== Block 049 | 21. Classical model training script | Launch MLflow: =====
+uv run mlflow ui \
+    --backend-store-uri sqlite:///mlflow.db \
+    --host 127.0.0.1 \
+    --port 5000
+
+===== Block 050 | 22. Feature hashing and online learning for massive datasets | Create src/amazon_review_sentiment/train_online.py: =====
+from pathlib import Path
+
+import duckdb
+import joblib
+import numpy as np
+
+from sklearn.feature_extraction.text import HashingVectorizer
+from sklearn.linear_model import SGDClassifier
+from sklearn.utils.class_weight import compute_class_weight
+
+from amazon_review_sentiment.preprocess import combine_text
+
+
+con = duckdb.connect()
+
+con.execute("SET memory_limit = '4GB'")
+
+classes = np.array([0, 1, 2])
+
+counts = con.execute("""
+    SELECT label, COUNT(*) AS n
+    FROM read_parquet(
+        'data/samples/reviews.parquet'
+    )
+    WHERE split = 'train'
+    GROUP BY label
+    ORDER BY label
+""").fetchall()
+
+class_counts = dict(counts)
+
+if set(class_counts) != {0, 1, 2}:
+    raise ValueError("Missing training class")
+
+n = sum(class_counts.values())
+
+weights = {
+    k: n / (3 * count)
+    for k, count in class_counts.items()
+}
+
+vectorizer = HashingVectorizer(
+    n_features=2**20,
+    ngram_range=(1, 2),
+    alternate_sign=True,
+    norm="l2",
+    dtype=np.float32,
+)
+
+model = SGDClassifier(
+    loss="log_loss",
+    alpha=1e-5,
+    random_state=42,
+    average=True,
+)
+
+for epoch in range(3):
+
+    reader = con.execute("""
+        SELECT
+            review_headline,
+            review_body,
+            label
+        FROM read_parquet(
+            'data/samples/reviews.parquet'
+        )
+        WHERE split = 'train'
+    """).fetch_record_batch(
+        rows_per_batch=50_000
+    )
+
+    for i, batch in enumerate(reader):
+
+        df = batch.to_pandas()
+
+        texts = [
+            combine_text(h, b)
+            for h, b in zip(
+                df["review_headline"],
+                df["review_body"]
+            )
+        ]
+
+        X = vectorizer.transform(texts)
+        y = df["label"].to_numpy()
+
+        sample_weights = np.array([
+            weights[label] for label in y
+        ])
+
+        model.partial_fit(
+            X,
+            y,
+            classes=classes,
+            sample_weight=sample_weights
+        )
+
+        print(
+            f"Epoch {epoch + 1}, "
+            f"batch {i + 1}, "
+            f"rows {len(y)}"
+        )
+
+Path("models").mkdir(exist_ok=True)
+
+joblib.dump(
+    {
+        "vectorizer": vectorizer,
+        "model": model,
+    },
+    "models/online_sgd.joblib"
+)
+
+===== Block 051 | 22. Feature hashing and online learning for massive datasets | Run: =====
+uv run python -m amazon_review_sentiment.train_online
+
+===== Block 052 | 23. Fine-tuning DistilBERT | Create src/amazon_review_sentiment/train_transformer.py: =====
+import numpy as np
+import pandas as pd
+import torch
+
+from datasets import Dataset
+from sklearn.metrics import accuracy_score, f1_score
+
+from transformers import (
+    AutoTokenizer,
+    AutoModelForSequenceClassification,
+    DataCollatorWithPadding,
+    Trainer,
+    TrainingArguments,
+)
+
+from amazon_review_sentiment.preprocess import combine_text
+
+
+MODEL_NAME = "distilbert-base-uncased"
+
+df = pd.read_parquet(
+    "data/samples/reviews.parquet"
+)
+
+df["text"] = [
+    combine_text(h, b)
+    for h, b in zip(
+        df["review_headline"],
+        df["review_body"]
+    )
+]
+
+train_df = df[df["split"] == "train"]
+val_df = df[df["split"] == "validation"]
+
+# Limit initial transformer experiments.
+train_df = train_df.sample(
+    n=min(100_000, len(train_df)),
+    random_state=42
+)
+
+val_df = val_df.sample(
+    n=min(20_000, len(val_df)),
+    random_state=42
+)
+
+train_ds = Dataset.from_pandas(
+    train_df[["text", "label"]],
+    preserve_index=False
+)
+
+val_ds = Dataset.from_pandas(
+    val_df[["text", "label"]],
+    preserve_index=False
+)
+
+tokenizer = AutoTokenizer.from_pretrained(
+    MODEL_NAME
+)
+
+
+def tokenize(batch):
+
+    return tokenizer(
+        batch["text"],
+        truncation=True,
+        max_length=256,
+    )
+
+
+train_ds = train_ds.map(
+    tokenize,
+    batched=True,
+    remove_columns=["text"]
+)
+
+val_ds = val_ds.map(
+    tokenize,
+    batched=True,
+    remove_columns=["text"]
+)
+
+model = AutoModelForSequenceClassification.from_pretrained(
+    MODEL_NAME,
+    num_labels=3,
+    id2label={
+        0: "negative",
+        1: "neutral",
+        2: "positive",
+    },
+    label2id={
+        "negative": 0,
+        "neutral": 1,
+        "positive": 2,
+    },
+)
+
+
+def compute_metrics(eval_prediction):
+
+    logits, labels = eval_prediction
+
+    predictions = np.argmax(
+        logits, axis=-1
+    )
+
+    return {
+        "accuracy": accuracy_score(
+            labels, predictions
+        ),
+        "macro_f1": f1_score(
+            labels,
+            predictions,
+            average="macro",
+            zero_division=0,
+        ),
+    }
+
+
+training_args = TrainingArguments(
+    output_dir="models/distilbert_checkpoints",
+    learning_rate=2e-5,
+    per_device_train_batch_size=16,
+    per_device_eval_batch_size=32,
+    gradient_accumulation_steps=2,
+    num_train_epochs=3,
+    weight_decay=0.01,
+    eval_strategy="epoch",
+    save_strategy="epoch",
+    load_best_model_at_end=True,
+    metric_for_best_model="macro_f1",
+    greater_is_better=True,
+    save_total_limit=2,
+    fp16=torch.cuda.is_available(),
+    report_to="none",
+    seed=42,
+)
+
+trainer = Trainer(
+    model=model,
+    args=training_args,
+    train_dataset=train_ds,
+    eval_dataset=val_ds,
+    processing_class=tokenizer,
+    data_collator=DataCollatorWithPadding(
+        tokenizer=tokenizer
+    ),
+    compute_metrics=compute_metrics,
+)
+
+trainer.train()
+
+print(trainer.evaluate())
+
+trainer.save_model("models/distilbert")
+
+tokenizer.save_pretrained(
+    "models/distilbert"
+)
+
+===== Block 053 | 23. Fine-tuning DistilBERT | Run: =====
+uv sync --extra deep-learning
+
+uv run python \
+    -m amazon_review_sentiment.train_transformer
+
+===== Block 054 | 23. Fine-tuning DistilBERT | Check GPU availability =====
+uv run python -c "
+import torch
+
+print('CUDA:', torch.cuda.is_available())
+print('MPS:', torch.backends.mps.is_available())
+"
+
+===== Block 055 | 25. Final test-set evaluation | Create src/amazon_review_sentiment/evaluate.py: =====
+import argparse
+import json
+from pathlib import Path
+
+import joblib
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+
+from sklearn.metrics import (
+    classification_report,
+    ConfusionMatrixDisplay,
+    cohen_kappa_score,
+    roc_auc_score,
+)
+
+from amazon_review_sentiment.preprocess import combine_text
+from amazon_review_sentiment.train import compute_metrics
+
+
+def evaluate(model_name):
+
+    Path("reports/figures").mkdir(
+        parents=True, exist_ok=True
+    )
+
+    df = pd.read_parquet(
+        "data/samples/reviews.parquet",
+        filters=[("split", "=", "test")]
+    )
+
+    texts = [
+        combine_text(h, b)
+        for h, b in zip(
+            df["review_headline"],
+            df["review_body"]
+        )
+    ]
+
+    y = df["label"].to_numpy()
+
+    if model_name == "distilbert":
+
+        import torch
+        from transformers import (
+            AutoTokenizer,
+            AutoModelForSequenceClassification,
+        )
+
+        tokenizer = AutoTokenizer.from_pretrained(
+            "models/distilbert"
+        )
+
+        model = AutoModelForSequenceClassification.from_pretrained(
+            "models/distilbert"
+        )
+
+        device = (
+            "cuda" if torch.cuda.is_available()
+            else "mps"
+            if torch.backends.mps.is_available()
+            else "cpu"
+        )
+
+        model.to(device).eval()
+
+        batches = []
+
+        with torch.inference_mode():
+
+            for i in range(0, len(texts), 32):
+
+                inputs = tokenizer(
+                    texts[i:i + 32],
+                    padding=True,
+                    truncation=True,
+                    max_length=256,
+                    return_tensors="pt",
+                ).to(device)
+
+                logits = model(**inputs).logits
+
+                batches.append(
+                    logits.softmax(dim=-1)
+                    .cpu().numpy()
+                )
+
+        probabilities = np.concatenate(batches)
+        predictions = probabilities.argmax(axis=1)
+
+    elif model_name == "online_sgd":
+
+        artifact = joblib.load(
+            "models/online_sgd.joblib"
+        )
+
+        X = artifact["vectorizer"].transform(texts)
+        model = artifact["model"]
+
+        predictions = model.predict(X)
+        probabilities = model.predict_proba(X)
+
+    else:
+
+        model = joblib.load(
+            f"models/{model_name}.joblib"
+        )
+
+        predictions = model.predict(texts)
+        probabilities = model.predict_proba(texts)
+
+    metrics = compute_metrics(
+        y, predictions, probabilities
+    )
+
+    metrics["quadratic_kappa"] = cohen_kappa_score(
+        y, predictions, weights="quadratic"
+    )
+
+    if set(y) == {0, 1, 2}:
+
+        metrics["macro_roc_auc"] = roc_auc_score(
+            y,
+            probabilities,
+            multi_class="ovr",
+            average="macro",
+        )
+
+    print(classification_report(
+        y,
+        predictions,
+        labels=[0, 1, 2],
+        target_names=[
+            "Negative",
+            "Neutral",
+            "Positive"
+        ],
+        zero_division=0,
+    ))
+
+    print(metrics)
+
+    with open(
+        f"reports/{model_name}_test_metrics.json",
+        "w"
+    ) as f:
+        json.dump(metrics, f, indent=2)
+
+    ConfusionMatrixDisplay.from_predictions(
+        y,
+        predictions,
+        labels=[0, 1, 2],
+        display_labels=[
+            "Negative",
+            "Neutral",
+            "Positive"
+        ],
+        normalize="true",
+        cmap="Blues",
+    )
+
+    plt.tight_layout()
+
+    plt.savefig(
+        f"reports/figures/{model_name}_confusion.png",
+        dpi=150
+    )
+
+    plt.close()
+
+
+if __name__ == "__main__":
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--model",
+        required=True
+    )
+
+    args = parser.parse_args()
+
+    evaluate(args.model)
+
+===== Block 056 | 25. Final test-set evaluation | Example: =====
+uv run python -m amazon_review_sentiment.evaluate \
+    --model logistic_regression
+
+===== Block 057 | 29. Unit tests | Create tests/unit/test_preprocess.py: =====
+import pytest
+
+from amazon_review_sentiment.preprocess import (
+    rating_to_sentiment,
+    clean_text,
+    combine_text,
+)
+
+
+@pytest.mark.parametrize(
+    "rating,expected",
+    [
+        (1, 0),
+        (2, 0),
+        (3, 1),
+        (4, 2),
+        (5, 2),
+    ]
+)
+def test_rating_to_sentiment(rating, expected):
+
+    assert rating_to_sentiment(rating) == expected
+
+
+@pytest.mark.parametrize(
+    "rating",
+    [0, 6, -1, None, "five", 2.5, True]
+)
+def test_invalid_rating(rating):
+
+    with pytest.raises(ValueError):
+        rating_to_sentiment(rating)
+
+
+def test_clean_html():
+
+    assert clean_text(
+        "<p>Great product!</p>"
+    ) == "Great product!"
+
+
+def test_clean_whitespace():
+
+    assert clean_text(
+        "  Great    product  "
+    ) == "Great product"
+
+
+def test_clean_missing():
+
+    assert clean_text(None) == ""
+
+
+def test_preserve_negation():
+
+    assert clean_text(
+        "This is not good"
+    ) == "This is not good"
+
+
+def test_combine_text():
+
+    assert combine_text(
+        "Excellent",
+        "Very good product"
+    ) == "Excellent Very good product"
+
+
+def test_missing_headline():
+
+    assert combine_text(
+        None,
+        "Good product"
+    ) == "Good product"
+
+===== Block 058 | 30. Model unit tests | Create tests/unit/test_model.py: =====
+import numpy as np
+
+from sklearn.feature_extraction.text import (
+    TfidfVectorizer
+)
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+
+def test_model_probabilities():
+
+    X = [
+        "terrible bad product",
+        "awful poor quality",
+        "average ordinary product",
+        "acceptable nothing special",
+        "excellent great product",
+        "amazing wonderful quality",
+    ]
+
+    y = [0, 0, 1, 1, 2, 2]
+
+    model = Pipeline([
+        ("tfidf", TfidfVectorizer()),
+        ("classifier", LogisticRegression()),
+    ])
+
+    model.fit(X, y)
+
+    probabilities = model.predict_proba([
+        "great quality",
+        "terrible product"
+    ])
+
+    assert probabilities.shape == (2, 3)
+
+    assert np.all(probabilities >= 0)
+
+    assert np.all(probabilities <= 1)
+
+    np.testing.assert_allclose(
+        probabilities.sum(axis=1),
+        np.ones(2)
+    )
+
+===== Block 059 | 31. Data ingestion integration test | Create tests/integration/test_ingestion.py: =====
+import duckdb
+import pandas as pd
+
+from amazon_review_sentiment.ingest import ingest
+
+
+def test_tsv_to_parquet(tmp_path):
+
+    source = tmp_path / "reviews.tsv.gz"
+    destination = tmp_path / "processed"
+
+    df = pd.DataFrame({
+        "marketplace": ["US", "US"],
+        "customer_id": ["C1", "C2"],
+        "review_id": ["R1", "R2"],
+        "product_id": ["P1", "P2"],
+        "product_parent": ["PP1", "PP2"],
+        "product_title": ["Phone", "Laptop"],
+        "product_category": [
+            "Electronics",
+            "Electronics"
+        ],
+        "star_rating": [1, 5],
+        "helpful_votes": [1, 2],
+        "total_votes": [2, 3],
+        "vine": ["N", "N"],
+        "verified_purchase": ["Y", "Y"],
+        "review_headline": ["Bad", "Great"],
+        "review_body": [
+            "Terrible product",
+            "Excellent product"
+        ],
+        "review_date": [
+            "2014-01-01",
+            "2014-01-02"
+        ],
+    })
+
+    df.to_csv(
+        source,
+        sep="\t",
+        index=False,
+        compression="gzip"
+    )
+
+    ingest(
+        str(source),
+        str(destination)
+    )
+
+    con = duckdb.connect()
+
+    result = con.read_parquet(
+        str(destination / "**/*.parquet"),
+        hive_partitioning=True
+    ).df()
+
+    assert len(result) == 2
+
+    assert set(result["star_rating"]) == {1, 5}
+
+    assert result["review_id"].is_unique
+
+    assert set(result["product_category"]) == {
+        "Electronics"
+    }
+
+    con.close()
+
+===== Block 060 | 32. Model training and serialization integration test | Create tests/integration/test_training.py: =====
+import joblib
+import numpy as np
+
+from sklearn.feature_extraction.text import (
+    TfidfVectorizer
+)
+
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
+
+
+def test_training_and_serialization(tmp_path):
+
+    X = [
+        "bad terrible product",
+        "awful disappointing product",
+        "average ordinary product",
+        "acceptable standard product",
+        "excellent great product",
+        "wonderful amazing product",
+    ]
+
+    y = [0, 0, 1, 1, 2, 2]
+
+    pipeline = Pipeline([
+        ("tfidf", TfidfVectorizer()),
+        ("classifier", LogisticRegression()),
+    ])
+
+    pipeline.fit(X, y)
+
+    examples = [
+        "excellent product",
+        "terrible product"
+    ]
+
+    original = pipeline.predict_proba(examples)
+
+    model_path = tmp_path / "model.joblib"
+
+    joblib.dump(pipeline, model_path)
+
+    loaded = joblib.load(model_path)
+
+    restored = loaded.predict_proba(examples)
+
+    np.testing.assert_allclose(
+        original,
+        restored
+    )
+
+===== Block 061 | 33. Mock AWS S3 integration test | Create tests/integration/test_s3.py: =====
+import boto3
+
+from moto import mock_aws
+
+
+@mock_aws
+def test_s3_download(tmp_path):
+
+    s3 = boto3.client(
+        "s3",
+        region_name="us-east-1"
+    )
+
+    bucket = "test-review-bucket"
+
+    s3.create_bucket(Bucket=bucket)
+
+    s3.put_object(
+        Bucket=bucket,
+        Key="reviews.tsv",
+        Body=b"review_id\tstar_rating\nR1\t5\n"
+    )
+
+    destination = tmp_path / "reviews.tsv"
+
+    s3.download_file(
+        bucket,
+        "reviews.tsv",
+        str(destination)
+    )
+
+    assert destination.exists()
+
+    assert "R1\t5" in destination.read_text()
+
+===== Block 062 | 34. Run tests and code quality checks | Run all tests: =====
+uv run pytest -v
+
+===== Block 063 | 34. Run tests and code quality checks | Run only unit tests: =====
+uv run pytest tests/unit -v
+
+===== Block 064 | 34. Run tests and code quality checks | Run only integration tests: =====
+uv run pytest tests/integration -v
+
+===== Block 065 | 34. Run tests and code quality checks | Generate a coverage report: =====
+uv run pytest \
+    --cov=amazon_review_sentiment \
+    --cov-report=term-missing \
+    --cov-report=html
+
+===== Block 066 | 34. Run tests and code quality checks | Check formatting and linting: =====
+uv run ruff check .
+uv run ruff format --check .
+
+===== Block 067 | 34. Run tests and code quality checks | Automatically fix supported linting issues and format the code: =====
+uv run ruff check --fix .
+uv run ruff format .
+
+===== Block 068 | 35. Configuration file | Instead of hardcoding all hyperparameters, create configs/config.yaml: =====
+project:
+  name: amazon-review-sentiment
+  random_seed: 42
+
+data:
+  raw_path: data/raw
+  processed_path: data/processed/reviews
+  sample_path: data/samples/reviews.parquet
+  sample_fraction: 0.01
+
+processing:
+  memory_limit: 4GB
+  threads: 4
+  batch_size: 50000
+
+split:
+  train_end: "2014-01-01"
+  validation_end: "2015-01-01"
+
+tfidf:
+  max_features: 100000
+  min_df: 5
+  max_df: 0.98
+  ngram_range: [1, 2]
+
+logistic_regression:
+  C: 1.0
+  max_iter: 500
+  class_weight: balanced
+
+online_learning:
+  n_features: 1048576
+  alpha: 0.00001
+  epochs: 3
+
+transformer:
+  model_name: distilbert-base-uncased
+  max_length: 256
+  batch_size: 16
+  learning_rate: 0.00002
+  epochs: 3
+
+evaluation:
+  primary_metric: macro_f1
+
+===== Block 069 | 35. Configuration file | Read the configuration: =====
+import yaml
+
+with open("configs/config.yaml") as f:
+    config = yaml.safe_load(f)
+
+print(config["tfidf"]["max_features"])
+
+===== Block 070 | 36. Pipeline execution script | Create scripts/run_pipeline.sh: =====
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+echo "Step 1: Ingest data"
+
+uv run python \
+    -m amazon_review_sentiment.ingest
+
+echo "Step 2: Exploratory data analysis"
+
+uv run python \
+    -m amazon_review_sentiment.eda
+
+echo "Step 3: Generate sample"
+
+uv run python \
+    -m amazon_review_sentiment.sample
+
+echo "Step 4: Train classical models"
+
+uv run python \
+    -m amazon_review_sentiment.train
+
+echo "Step 5: Run tests"
+
+uv run pytest -v
+
+echo "Pipeline completed"
+
+===== Block 071 | 36. Pipeline execution script | Execute: =====
+chmod +x scripts/run_pipeline.sh
+
+./scripts/run_pipeline.sh
+
+===== Block 072 | 37. Create a Makefile | A Makefile provides a standardized interface for running project components. =====
+.PHONY: setup download ingest eda sample train online \
+        transformer evaluate test lint format mlflow
+
+setup:
+	uv sync --locked
+
+download:
+	bash scripts/download_data.sh
+
+ingest:
+	uv run python -m amazon_review_sentiment.ingest
+
+eda:
+	uv run python -m amazon_review_sentiment.eda
+
+sample:
+	uv run python -m amazon_review_sentiment.sample
+
+train:
+	uv run python -m amazon_review_sentiment.train
+
+online:
+	uv run python -m amazon_review_sentiment.train_online
+
+transformer:
+	uv sync --extra deep-learning
+	uv run python -m amazon_review_sentiment.train_transformer
+
+MODEL ?= logistic_regression
+
+evaluate:
+	uv run python -m amazon_review_sentiment.evaluate --model $(MODEL)
+
+test:
+	uv run pytest -v --cov=amazon_review_sentiment
+
+lint:
+	uv run ruff check .
+
+format:
+	uv run ruff format .
+
+mlflow:
+	uv run mlflow ui --backend-store-uri sqlite:///mlflow.db
+
+===== Block 073 | 37. Create a Makefile | Now the entire project can be operated using commands such as: =====
+make setup
+make download
+make ingest
+make eda
+make sample
+make train
+make test
+make evaluate MODEL=logistic_regression
+
+===== Block 074 | 39. Create .gitignore | Massive datasets, trained models, virtual environments, and AWS credentials should not be committed to GitHub. =====
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+
+# Virtual environment
+.venv/
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Data
+data/raw/
+data/processed/
+data/samples/
+data/tmp/
+*.parquet
+*.tsv.gz
+
+# Model artifacts
+models/
+*.joblib
+*.pt
+*.safetensors
+
+# MLflow
+mlruns/
+mlartifacts/
+mlflow.db
+mlflow.db-*
+
+# Generated reports
+reports/
+
+# Secrets
+.env
+.env.*
+!.env.example
+.aws/
+*.pem
+
+# Operating systems
+.DS_Store
+
+===== Block 075 | 40. Initialize Git | 40. Initialize Git =====
+git init -b main
+
+===== Block 076 | 40. Initialize Git | Configure Git if necessary: =====
+git config --global user.name "Your Name"
+
+git config --global user.email "your-email@example.com"
+
+===== Block 077 | 40. Initialize Git | Inspect files: =====
+git status
+
+===== Block 078 | 40. Initialize Git | Create the first commit: =====
+git add .
+
+git commit -m "Initialize Amazon Reviews sentiment project"
+
+===== Block 079 | 41. Create the GitHub repository | Authenticate using GitHub CLI: =====
+gh auth login
+
+===== Block 080 | 41. Create the GitHub repository | Create a private GitHub repository and push the local project: =====
+gh repo create amazon-review-sentiment \
+    --private \
+    --source=. \
+    --remote=origin \
+    --push
+
+===== Block 081 | 41. Create the GitHub repository | Verify the remote: =====
+git remote -v
+
+===== Block 082 | 41. Create the GitHub repository | Open the repository: =====
+gh repo view --web
+
+===== Block 083 | 42. Feature branch development workflow | For example, to add the transformer model: =====
+git switch -c feature/distilbert
+
+===== Block 084 | 42. Feature branch development workflow | After implementing the model: =====
+git add src/ tests/ pyproject.toml uv.lock
+
+git commit -m "Add DistilBERT sentiment classifier"
+
+git push -u origin feature/distilbert
+
+===== Block 085 | 42. Feature branch development workflow | Create a pull request: =====
+gh pr create \
+    --title "Add DistilBERT classifier" \
+    --body "Adds transformer training and evaluation."
+
+===== Block 086 | 42. Feature branch development workflow | After review and successful CI checks: =====
+gh pr merge --squash --delete-branch
+
+git switch main
+
+git pull origin main
+
+===== Block 087 | 42. Feature branch development workflow | Create a versioned release: =====
+git tag -a v1.0.0 \
+    -m "First sentiment classification release"
+
+git push origin v1.0.0
+
+===== Block 088 | 43. Automated testing workflow | Create .github/workflows/ci.yml: =====
+name: Python CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+
+  test:
+
+    strategy:
+      fail-fast: false
+
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+
+        python-version:
+          - "3.12"
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python
+        run: |
+          uv python install ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run linting
+        run: uv run ruff check .
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Run unit tests
+        run: uv run pytest tests/unit -v
+
+      - name: Run integration tests
+        run: uv run pytest tests/integration -v
+
+      - name: Generate coverage report
+        run: |
+          uv run pytest \
+            --cov=amazon_review_sentiment \
+            --cov-report=xml \
+            --cov-report=term-missing
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.os }}
+          path: coverage.xml
+
+===== Block 089 | 43. Automated testing workflow | Before pushing: =====
+uv run ruff check --fix .
+uv run ruff format .
+uv run pytest -v
+
+git add .
+
+git commit -m "Add automated CI testing"
+
+git push
+
+===== Block 090 | 43. Automated testing workflow | Check GitHub Actions execution: =====
+gh run list
+
+gh run watch
+
+===== Block 091 | 44. Create a command-line prediction application | Create src/amazon_review_sentiment/predict.py: =====
+import argparse
+import json
+
+import joblib
+
+from amazon_review_sentiment.preprocess import (
+    combine_text
+)
+
+
+LABELS = {
+    0: "negative",
+    1: "neutral",
+    2: "positive",
+}
+
+
+def predict_sentiment(
+    model,
+    headline,
+    body
+):
+
+    text = combine_text(
+        headline,
+        body
+    )
+
+    if not text:
+        raise ValueError("Review text is empty")
+
+    prediction = model.predict([text])[0]
+
+    probabilities = model.predict_proba([text])[0]
+
+    return {
+        "sentiment": LABELS[int(prediction)],
+        "probabilities": {
+            LABELS[int(label)]: float(prob)
+            for label, prob in zip(
+                model.classes_,
+                probabilities
+            )
+        },
+    }
+
+
+if __name__ == "__main__":
+
+    parser = argparse.ArgumentParser()
+
+    parser.add_argument(
+        "--headline",
+        default=""
+    )
+
+    parser.add_argument(
+        "--body",
+        required=True
+    )
+
+    parser.add_argument(
+        "--model",
+        default="models/logistic_regression.joblib"
+    )
+
+    args = parser.parse_args()
+
+    model = joblib.load(args.model)
+
+    result = predict_sentiment(
+        model,
+        args.headline,
+        args.body
+    )
+
+    print(json.dumps(result, indent=2))
+
+===== Block 092 | 44. Create a command-line prediction application | Run: =====
+uv run python -m amazon_review_sentiment.predict \
+    --headline "Excellent product" \
+    --body "Very good quality and fast delivery."
+
+===== Block 093 | 44. Create a command-line prediction application | Illustrative output: =====
+{
+  "sentiment": "positive",
+  "probabilities": {
+    "negative": 0.03,
+    "neutral": 0.09,
+    "positive": 0.88
+  }
+}
+
+===== Block 094 | 45. Optional FastAPI deployment | Install the additional dependencies: =====
+uv add fastapi uvicorn
+
+===== Block 095 | 45. Optional FastAPI deployment | Create src/amazon_review_sentiment/api.py: =====
+import joblib
+
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
+
+from amazon_review_sentiment.predict import (
+    predict_sentiment
+)
+
+
+app = FastAPI(
+    title="Amazon Reviews Sentiment API"
+)
+
+model = joblib.load(
+    "models/logistic_regression.joblib"
+)
+
+
+class Review(BaseModel):
+
+    headline: str = ""
+    body: str
+
+
+@app.get("/health")
+def health():
+
+    return {"status": "healthy"}
+
+
+@app.post("/predict")
+def predict(review: Review):
+
+    try:
+
+        return predict_sentiment(
+            model,
+            review.headline,
+            review.body
+        )
+
+    except ValueError as exc:
+
+        raise HTTPException(
+            status_code=422,
+            detail=str(exc)
+        ) from exc
+
+===== Block 096 | 45. Optional FastAPI deployment | Launch the application: =====
+uv run uvicorn \
+    amazon_review_sentiment.api:app \
+    --host 127.0.0.1 \
+    --port 8000
+
+===== Block 097 | 45. Optional FastAPI deployment | Test the API: =====
+curl -X POST \
+    http://127.0.0.1:8000/predict \
+    -H "Content-Type: application/json" \
+    -d '{
+        "headline": "Disappointing",
+        "body": "Stopped working after two days."
+    }'
+
+===== Block 098 | 47. Run the project on EC2 | Connect to the instance: =====
+ssh -i your-key.pem ubuntu@YOUR-EC2-HOST
+
+===== Block 099 | 47. Run the project on EC2 | Clone the repository after configuring GitHub authentication: =====
+git clone \
+    git@github.com:YOUR-USERNAME/amazon-review-sentiment.git
+
+cd amazon-review-sentiment
+
+===== Block 100 | 47. Run the project on EC2 | Create the environment: =====
+uv python install 3.12
+
+uv sync --locked
+
+===== Block 101 | 47. Run the project on EC2 | Run the pipeline: =====
+export REVIEWS_S3_URI="s3://YOUR-BUCKET/amazon-reviews/tsv/"
+
+make download
+make ingest
+make eda
+make sample
+make train
+
+===== Block 102 | 47. Run the project on EC2 | For long-running processes, use tmux: =====
+sudo apt install tmux
+
+tmux new -s training
+
+===== Block 103 | 47. Run the project on EC2 | Then: =====
+make train 2>&1 | tee training.log
+
+===== Block 104 | 47. Run the project on EC2 | Reconnect later: =====
+tmux attach -t training
+
+===== Block 105 | 47. Run the project on EC2 | Upload model artifacts to S3: =====
+aws s3 sync models/ \
+    s3://YOUR-BUCKET/models/v1/
+
+aws s3 sync reports/ \
+    s3://YOUR-BUCKET/reports/v1/
+
+===== Block 106 | 48. Monitoring computational resources | Linux =====
+free -h
+
+df -h
+
+du -sh data/*
+
+top
+
+nvidia-smi
+
+===== Block 107 | 48. Monitoring computational resources | Measure peak memory and execution time: =====
+/usr/bin/time -v \
+    uv run python \
+    -m amazon_review_sentiment.train
+
+===== Block 108 | 48. Monitoring computational resources | macOS =====
+vm_stat
+
+df -h
+
+du -sh data/*
+
+top -l 1
+
+===== Block 109 | 48. Monitoring computational resources | Measure execution time and resource usage: =====
+/usr/bin/time -l \
+    uv run python \
+    -m amazon_review_sentiment.train
+
+===== Block 110 | 49. Experimental design | Train each model on progressively larger samples: =====
+sample_sizes = [
+    10_000,
+    50_000,
+    100_000,
+    500_000,
+    1_000_000,
+]

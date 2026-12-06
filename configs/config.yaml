@@ -1,0 +1,44 @@
+project:
+  name: amazon-review-sentiment
+  random_seed: 42
+
+data:
+  raw_path: data/raw
+  processed_path: data/processed/reviews
+  sample_path: data/samples/reviews.parquet
+  sample_fraction: 0.01
+
+processing:
+  memory_limit: 4GB
+  threads: 4
+  batch_size: 50000
+
+split:
+  train_end: "2014-01-01"
+  validation_end: "2015-01-01"
+
+tfidf:
+  max_features: 100000
+  min_df: 5
+  max_df: 0.98
+  ngram_range: [1, 2]
+
+logistic_regression:
+  C: 1.0
+  max_iter: 500
+  class_weight: balanced
+
+online_learning:
+  n_features: 1048576
+  alpha: 0.00001
+  epochs: 3
+
+transformer:
+  model_name: distilbert-base-uncased
+  max_length: 256
+  batch_size: 16
+  learning_rate: 0.00002
+  epochs: 3
+
+evaluation:
+  primary_metric: macro_f1

@@ -1,0 +1,3 @@
+SELECT *
+FROM reviews
+WHERE MD5_NUMBER_LOWER(review_id) % 10000 < 100

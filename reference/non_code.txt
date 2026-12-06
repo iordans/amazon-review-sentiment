@@ -1,0 +1,86 @@
+===== Block 003 | 4. Install the necessary system software | Expected architecture and Homebrew prefix: =====
+arm64
+/opt/homebrew
+
+===== Block 013 | 6. Project directory structure | 6. Project directory structure =====
+amazon-review-sentiment/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yml
+│
+├── configs/
+│   └── config.yaml
+│
+├── data/
+│   ├── raw/
+│   ├── processed/
+│   └── samples/
+│
+├── notebooks/
+│   ├── 01_data_quality.ipynb
+│   ├── 02_eda.ipynb
+│   ├── 03_statistical_models.ipynb
+│   └── 04_transformer_models.ipynb
+│
+├── src/
+│   └── amazon_review_sentiment/
+│       ├── __init__.py
+│       ├── ingest.py
+│       ├── preprocess.py
+│       ├── eda.py
+│       ├── sample.py
+│       ├── train.py
+│       ├── train_transformer.py
+│       ├── evaluate.py
+│       └── predict.py
+│
+├── tests/
+│   ├── unit/
+│   ├── integration/
+│   └── fixtures/
+│
+├── scripts/
+│   ├── download_data.sh
+│   └── run_pipeline.sh
+│
+├── reports/
+│   └── figures/
+├── models/
+├── .gitignore
+├── .python-version
+├── Makefile
+├── pyproject.toml
+├── uv.lock
+└── README.md
+
+===== Block 015 | 7. Amazon Reviews dataset | The original Amazon Customer Reviews dataset contains more than 130 million reviews across numerous product categories. Its historical distribution consisted of compressed, tab-separated files, such as: =====
+amazon_reviews_us_Books_v1_00.tsv.gz
+amazon_reviews_us_Electronics_v1_00.tsv.gz
+amazon_reviews_us_Digital_Music_Purchase_v1_00.tsv.gz
+amazon_reviews_us_Video_Games_v1_00.tsv.gz
+
+===== Block 016 | 7. Amazon Reviews dataset | The historical S3 location was: =====
+s3://amazon-reviews-pds/tsv/
+
+===== Block 029 | 10. Convert raw data into Parquet | The resulting structure will look like: =====
+data/processed/reviews/
+├── product_category=Books/
+│   └── data_0.parquet
+├── product_category=Electronics/
+│   └── data_0.parquet
+└── product_category=Video_Games/
+    └── data_0.parquet
+
+===== Block 043 | 15. Define the preprocessing functions | For example: =====
+"This product is not good!"
+
+===== Block 093 | 44. Create a command-line prediction application | Illustrative output: =====
+{
+  "sentiment": "positive",
+  "probabilities": {
+    "negative": 0.03,
+    "neutral": 0.09,
+    "positive": 0.88
+  }
+}
