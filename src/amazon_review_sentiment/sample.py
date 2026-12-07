@@ -1,77 +1,93 @@
 from pathlib import Path
 
-import duckdb
-
+import amazon_review_sentiment.connect as conn
 
 Path("data/samples").mkdir(
     parents=True, exist_ok=True
 )
 
-con = duckdb.connect()
+SAMPLES_DIR = Path("data/samples")
 
-con.execute("SET memory_limit = '4GB'")
-
-con.execute("""
-    CREATE VIEW reviews AS
-    SELECT *
-    FROM read_parquet(
-        'data/processed/reviews/**/*.parquet',
-        hive_partitioning=true
+def save_table_parquet(name, sql):
+    df = conn.query(sql)
+    df.to_parquet(
+        SAMPLES_DIR / f"{name}.parquet",
+        index=False
     )
-""")
-
-con.execute("""
-    COPY (
-        WITH sampled AS (
-            SELECT
-                review_id,
-                customer_id,
-                product_id,
-                product_category,
-                review_date,
-                COALESCE(review_headline, '')
-                    AS review_headline,
-                COALESCE(review_body, '')
-                    AS review_body,
-                CASE
-                    WHEN star_rating <= 2 THEN 0
-                    WHEN star_rating = 3 THEN 1
-                    ELSE 2
-                END AS label
-            FROM reviews
-            WHERE star_rating BETWEEN 1 AND 5
-              AND review_id IS NOT NULL
-              AND review_date IS NOT NULL
-              AND LENGTH(TRIM(
-                  COALESCE(review_body, '')
-              )) > 0
-              AND MD5_NUMBER_LOWER(review_id)
-                  % 10000 < 100
-        ),
-        deduplicated AS (
-            SELECT *
-            FROM sampled
-            QUALIFY ROW_NUMBER() OVER (
-                PARTITION BY review_id
-                ORDER BY review_date DESC,
-                         review_body,
-                         review_headline,
-                         customer_id,
-                         product_id,
-                         product_category,
-                         label
-            ) = 1
-        )
-        SELECT *,
+    
+    print(f"\n{name}\n", df.head(3))
+    return df
+    
+## Sampling 1
+test_df = save_table_parquet(
+    "reviews", #"sample_80_10_10",
+    f"""
+    WITH sampled AS (
+        SELECT
+            review_id,
+            customer_id,
+            product_id,
+            product_category,
+            review_date,
+            COALESCE(review_headline, '')
+                AS review_headline,
+            COALESCE(review_body, '')
+                AS review_body,
             CASE
-                WHEN review_date < DATE '2014-01-01'
-                    THEN 'train'
-                WHEN review_date < DATE '2015-01-01'
-                    THEN 'validation'
-                ELSE 'test'
-            END AS split
-        FROM deduplicated
+                WHEN star_rating <= 2 THEN 0
+                WHEN star_rating = 3 THEN 1
+                ELSE 2
+            END AS label
+        FROM dsoaws.amazon_reviews_parquet
+        WHERE star_rating BETWEEN 1 AND 5
+          AND review_id IS NOT NULL
+          AND review_date IS NOT NULL
+          AND LENGTH(TRIM(
+              COALESCE(review_body, '')
+          )) > 0
+          --AND MD5_NUMBER_LOWER(review_id)
+          AND ABS(from_big_endian_64(xxhash64(to_utf8(CAST(review_id AS VARCHAR))))) 
+              % 10000 < 100
+    ),
+    dedup AS (
+        SELECT *
+        , ROW_NUMBER() OVER (
+            PARTITION BY review_id
+            ORDER BY review_date DESC,
+                     review_body,
+                     review_headline,
+                     customer_id,
+                     product_id,
+                     product_category,
+                     label
+        ) AS qualify
+        FROM sampled
+    ),
+    deduplicated AS (
+        SELECT * 
+        FROM dedup 
+        WHERE qualify=1
     )
-    TO 'data/samples/reviews.parquet'
-    (FORMAT PARQUET, COMPRESSION ZSTD)
-""")
+    SELECT *,
+        CASE
+            WHEN ABS(from_big_endian_64(xxhash64(to_utf8(CAST(review_id AS VARCHAR))))) % 100 < 80
+                THEN 'train'
+            WHEN ABS(from_big_endian_64(xxhash64(to_utf8(CAST(review_id AS VARCHAR))))) % 100 < 90
+                THEN 'validation'
+            ELSE 'test'
+        END AS split
+    
+    FROM deduplicated
+    """
+)
+
+## Sampling 2
+'''
+    --CASE
+    --    WHEN review_date < DATE '2014-01-01'
+    --        THEN 'train'
+    --    WHEN review_date < DATE '2015-01-01'
+    --        THEN 'validation'
+    --    ELSE 'test'
+    -- END AS split
+'''

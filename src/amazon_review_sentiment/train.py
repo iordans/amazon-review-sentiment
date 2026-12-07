@@ -22,6 +22,7 @@ from sklearn.metrics import (
     log_loss,
 )
 
+import amazon_review_sentiment.connect as conn
 from amazon_review_sentiment.preprocess import combine_text
 
 

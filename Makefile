@@ -4,7 +4,7 @@
 setup:
 	uv sync --locked
 
-download:
+.download:
 	bash scripts/download_data.sh
 
 ingest:
@@ -19,10 +19,10 @@ sample:
 train:
 	uv run python -m amazon_review_sentiment.train
 
-online:
+.online:
 	uv run python -m amazon_review_sentiment.train_online
 
-transformer:
+.transformer:
 	uv sync --extra deep-learning
 	uv run python -m amazon_review_sentiment.train_transformer
 
